@@ -94,6 +94,24 @@
         <div class="gen-card__ebay-row">Skutečný čistý zisk: <strong class="ms-1">{{ listing.realized_net_profit|floatformat:2 }} €</strong></div>
         {% endif %}
 
+        <form method="post" action="{% url 'update_ai_listing_status' listing.pk %}" class="px-3 pb-3">
+          {% csrf_token %}
+          <label class="form-label-custom small mb-1" for="listing-status-{{ listing.pk }}">Změnit stav</label>
+          <select class="form-select form-select-sm mb-2" name="status" id="listing-status-{{ listing.pk }}">
+            {% for value, label in status_choices %}
+            <option value="{{ value }}" {% if listing.status == value %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+          <label class="form-label-custom small mb-1" for="sale-price-{{ listing.pk }}">Skutečná prodejní cena (€)</label>
+          <input class="form-control form-control-sm mb-2" type="number" min="0" step="1"
+                 name="actual_sale_price" id="sale-price-{{ listing.pk }}"
+                 value="{{ listing.actual_sale_price|default_if_none:'' }}"
+                 placeholder="Vyžadováno při označení jako prodáno">
+          <button type="submit" class="btn btn-outline-muted btn-sm w-100">
+            <i class="bi bi-check2 me-1"></i>Uložit stav
+          </button>
+        </form>
+
         {% if listing.ebay_avg_price %}
         <div class="gen-card__ebay-row">
           <i class="bi bi-graph-up-arrow me-1 text-accent"></i>

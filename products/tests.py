@@ -189,6 +189,36 @@ class RequestChatAuthorizationTests(TestCase):
             text="I can collect it tomorrow.",
         ).exists())
 
+    def test_requester_can_list_only_their_own_chats(self):
+        other_user = User.objects.create_user(
+            username="other",
+            password="safe-password-123",
+        )
+        other_request = ProductRequest.objects.create(
+            product=self.product,
+            requester=other_user,
+            message="Is this available?",
+        )
+
+        response = self.client.get(reverse("my_product_requests"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, self.product.name)
+        self.assertContains(response, reverse("request_chat", args=[self.product_request.pk]))
+        self.assertNotContains(response, reverse("request_chat", args=[other_request.pk]))
+
+    def test_product_request_redirects_to_chat_after_creation(self):
+        response = self.client.post(
+            reverse("create_product_request", args=[self.product.pk]),
+            {"message": "I am interested."},
+        )
+
+        product_request = ProductRequest.objects.get(product=self.product, requester=self.requester)
+        self.assertRedirects(
+            response,
+            reverse("request_chat", args=[product_request.pk]),
+        )
+
     def test_requester_cannot_change_request_status(self):
         self.client.post(self.url, {"status": RequestStatus.CLOSED})
 
@@ -433,6 +463,61 @@ class SellerWorkflowIntegrationTests(TestCase):
         self.assertEqual(self.listing.status, ListingStatus.SOLD)
         self.assertEqual(self.listing.realized_net_profit, Decimal("59.50"))
         self.assertIsNotNone(self.listing.sold_at)
+
+    def test_inventory_status_update_marks_listing_as_listed(self):
+        response = self.client.post(
+            reverse("update_ai_listing_status", args=[self.listing.pk]),
+            {"status": ListingStatus.LISTED},
+        )
+
+        self.assertRedirects(response, reverse("my_ai_listings"))
+        self.listing.refresh_from_db()
+        self.assertEqual(self.listing.status, ListingStatus.LISTED)
+        self.assertIsNotNone(self.listing.listed_at)
+
+    def test_inventory_status_update_records_sale_price_and_sold_status(self):
+        response = self.client.post(
+            reverse("update_ai_listing_status", args=[self.listing.pk]),
+            {"status": ListingStatus.SOLD, "actual_sale_price": "210"},
+        )
+
+        self.assertRedirects(response, reverse("my_ai_listings"))
+        self.listing.refresh_from_db()
+        self.assertEqual(self.listing.status, ListingStatus.SOLD)
+        self.assertEqual(self.listing.actual_sale_price, 210)
+        self.assertEqual(self.listing.realized_net_profit, Decimal("73.75"))
+        self.assertIsNotNone(self.listing.sold_at)
+
+    def test_sold_status_without_actual_price_redirects_to_detail(self):
+        response = self.client.post(
+            reverse("update_ai_listing_status", args=[self.listing.pk]),
+            {"status": ListingStatus.SOLD},
+        )
+
+        self.assertRedirects(response, reverse("ai_listing_detail", args=[self.listing.pk]))
+        self.listing.refresh_from_db()
+        self.assertEqual(self.listing.status, ListingStatus.READY)
+
+    def test_estimated_net_profit_is_sale_estimate_minus_acquisition_cost(self):
+        self.listing.original_price = 190
+        self.listing.estimated_resale_price = 210
+        self.listing.shipping_cost = 0
+        self.listing.platform_fee_percent = Decimal("0")
+        self.listing.platform_fee_fixed = 0
+
+        self.assertEqual(self.listing.net_profit, Decimal("20.00"))
+
+    def test_inventory_summary_uses_estimated_sale_minus_acquisition_cost(self):
+        self.listing.original_price = 190
+        self.listing.estimated_resale_price = 210
+        self.listing.shipping_cost = 0
+        self.listing.platform_fee_percent = Decimal("0")
+        self.listing.platform_fee_fixed = 0
+        self.listing.save()
+
+        summary = _seller_listing_summary(GeneratedListing.objects.filter(pk=self.listing.pk))
+
+        self.assertEqual(summary["projected_profit"], Decimal("20.00"))
 
     def test_listing_detail_is_private_to_its_owner(self):
         other_seller = User.objects.create_user(username="not-owner", password="safe-password-123")

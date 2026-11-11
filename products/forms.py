@@ -163,6 +163,22 @@ class ListingWorkflowForm(forms.ModelForm):
         return cleaned_data
 
 
+class ListingStatusUpdateForm(forms.Form):
+    status = forms.ChoiceField(
+        choices=ListingStatus.choices,
+        widget=forms.Select(attrs={"class": "form-select form-select-sm"}),
+    )
+    actual_sale_price = forms.IntegerField(
+        required=False,
+        min_value=0,
+        widget=forms.NumberInput(attrs={
+            "class": "form-control form-control-sm",
+            "min": 0,
+            "placeholder": "Skutečná cena při prodeji (€)",
+        }),
+    )
+
+
 class ListingReportForm(forms.Form):
     reason = forms.ChoiceField(
         choices=ListingReportReason.choices,

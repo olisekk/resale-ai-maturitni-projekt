@@ -20,6 +20,7 @@ urlpatterns = [
     path("products/<int:pk>/request/", views.create_product_request, name="create_product_request"),
     path("dashboard/requests/", views.admin_requests, name="admin_requests"),
     path("dashboard/requests/<int:pk>/", views.request_chat, name="request_chat"),
+    path("my-requests/", views.my_product_requests, name="my_product_requests"),
 
     # ── Auth ─────────────────────────────────────────────────────────────────
     path("login/",                        views.login_view,       name="login"),
@@ -32,5 +33,6 @@ urlpatterns = [
     path("my-ai-listings/",               views.my_ai_listings,     name="my_ai_listings"),
     path("my-ai-listings/<int:pk>/",      views.ai_listing_detail,  name="ai_listing_detail"),
     path("my-ai-listings/<int:pk>/update/", views.update_ai_listing, name="update_ai_listing"),
+    path("my-ai-listings/<int:pk>/status/", views.update_ai_listing_status, name="update_ai_listing_status"),
     path("my-ai-listings/<int:pk>/delete/", views.delete_ai_listing, name="delete_ai_listing"),
 ]

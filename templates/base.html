@@ -59,6 +59,11 @@
             <i class="bi bi-collection me-1"></i>Inventář
           </a>
         </li>
+        <li class="nav-item">
+          <a class="nav-link nav-pill {% if request.resolver_match.url_name == 'my_product_requests' or request.resolver_match.url_name == 'request_chat' %}active{% endif %}" href="{% url 'my_product_requests' %}">
+            <i class="bi bi-chat-dots me-1"></i>Moje chaty
+          </a>
+        </li>
         {% endif %}
       </ul>
 
@@ -91,6 +96,11 @@
               <li>
                 <a class="dropdown-item" href="/my-ai-listings/">
                   <i class="bi bi-collection me-2"></i>Inventář
+                </a>
+              </li>
+              <li>
+                <a class="dropdown-item" href="{% url 'my_product_requests' %}">
+                  <i class="bi bi-chat-dots me-2"></i>Moje chaty
                 </a>
               </li>
               <li><hr class="dropdown-divider dropdown-divider-dark" /></li>
@@ -164,6 +174,7 @@
           <li><a href="/dashboard/">Přehled</a></li>
           <li><a href="/generate-listing/">Nová položka</a></li>
           <li><a href="/my-ai-listings/">Inventář</a></li>
+          <li><a href="{% url 'my_product_requests' %}">Moje chaty</a></li>
           {% else %}
           <li><a href="/register/">Cenový odhad</a></li>
           <li><a href="/register/">Příprava nabídky</a></li>

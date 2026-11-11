@@ -34,6 +34,7 @@ from .forms import (
     ProductRequestForm,
     GeneratedListingForm,
     ListingWorkflowForm,
+    ListingStatusUpdateForm,
     ListingReportForm,
     UserRegistrationForm,
     StyledLoginForm,
@@ -364,13 +365,21 @@ def create_product_request(request, pk):
     )
 
     messages.success(request, "Žádost o produkt byla odeslána.")
-    return redirect("product_detail", pk=pk)
+    return redirect("request_chat", pk=request_obj.pk)
 
 
 @staff_member_required(login_url="/login/")
 def admin_requests(request):
     requests = ProductRequest.objects.select_related("product", "requester").all()
     return render(request, "products/admin_requests.html", {"requests": requests})
+
+
+@login_required(login_url="/login/")
+def my_product_requests(request):
+    requests = ProductRequest.objects.filter(
+        requester=request.user,
+    ).select_related("product")
+    return render(request, "products/my_requests.html", {"requests": requests})
 
 
 @login_required(login_url="/login/")
@@ -516,6 +525,7 @@ def my_ai_listings(request):
         "listings": page_obj.object_list,
         "page_obj": page_obj,
         "status_filter": status_filter,
+        "status_choices": ListingStatus.choices,
         **summary,
     })
 
@@ -598,6 +608,48 @@ def update_ai_listing(request, pk):
         "listing": listing,
         "workflow_form": form,
     })
+
+
+@login_required(login_url="/login/")
+@require_POST
+def update_ai_listing_status(request, pk):
+    listing = get_object_or_404(GeneratedListing, pk=pk, owner=request.user)
+    form = ListingStatusUpdateForm(request.POST)
+    if not form.is_valid():
+        messages.error(request, "Zvolený stav nebo skutečná prodejní cena nejsou platné.")
+        return redirect("my_ai_listings")
+
+    status = form.cleaned_data["status"]
+    actual_sale_price = form.cleaned_data["actual_sale_price"]
+    if status == ListingStatus.SOLD:
+        if actual_sale_price is None and listing.actual_sale_price is None:
+            messages.error(
+                request,
+                "Pro označení položky jako prodané nejdřív zadej skutečnou cenu v detailu položky.",
+            )
+            return redirect("ai_listing_detail", pk=listing.pk)
+        if actual_sale_price is not None:
+            listing.actual_sale_price = actual_sale_price
+
+    listing.status = status
+    if status == ListingStatus.LISTED and listing.listed_at is None:
+        listing.listed_at = timezone.now()
+    if status == ListingStatus.SOLD:
+        if listing.sold_at is None:
+            listing.sold_at = timezone.now()
+    else:
+        listing.sold_at = None
+        listing.is_public = False
+
+    listing.save(update_fields=[
+        "status",
+        "actual_sale_price",
+        "listed_at",
+        "sold_at",
+        "is_public",
+    ])
+    messages.success(request, "Stav položky byl uložen.")
+    return redirect("my_ai_listings")
 
 
 @login_required(login_url="/login/")

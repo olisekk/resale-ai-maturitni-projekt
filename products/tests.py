@@ -577,3 +577,275 @@ class SellerWorkflowIntegrationTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.context["page_obj"].paginator.num_pages, 2)
         self.assertEqual(len(response.context["products"]), 12)
+
+
+class AdminDashboardTests(TestCase):
+    def setUp(self):
+        self.admin = User.objects.create_user("admin1", password="pw-Test-12345", is_staff=True)
+        self.seller = User.objects.create_user("prodejce", password="pw-Test-12345")
+        self.sold = GeneratedListing.objects.create(
+            owner=self.seller, product_name="=HYPERLINK(\"x\")", product_category="Electronics",
+            original_price=100, estimated_resale_price=150, demand_score="High",
+            ai_title="t", ai_description="d", status=ListingStatus.SOLD,
+            actual_sale_price=160, actual_shipping_cost=10, actual_platform_fee=Decimal("5.00"),
+            selling_platform="vinted",
+        )
+        GeneratedListing.objects.create(
+            owner=self.seller, product_name="Rozpracováno", product_category="Fashion",
+            original_price=20, estimated_resale_price=40, demand_score="Low",
+            ai_title="t", ai_description="d",
+        )
+
+    def test_dashboard_requires_staff(self):
+        self.assertEqual(self.client.get(reverse("admin_dashboard")).status_code, 302)
+        self.client.force_login(self.seller)
+        self.assertEqual(self.client.get(reverse("admin_dashboard")).status_code, 302)
+        self.client.force_login(self.admin)
+        self.assertEqual(self.client.get(reverse("admin_dashboard")).status_code, 200)
+
+    def test_stats_use_realized_profit(self):
+        from products.admin_stats import build_admin_stats
+        stats = build_admin_stats()
+        # 160 - 100 - 10 - 5 = 45
+        self.assertEqual(stats["profit"], Decimal("45.00"))
+        self.assertEqual(stats["revenue"], Decimal("160.00"))
+        self.assertEqual(stats["listing_counts"]["sold"], 1)
+        self.assertEqual(stats["sell_through"], 50)
+        self.assertEqual(stats["top_users"][0]["name"], "prodejce")
+        self.assertEqual(len(stats["chart"]["labels"]), 12)
+
+    def test_all_export_is_staff_only_and_escapes_formulas(self):
+        url = reverse("export_all_listings_csv")
+        self.client.force_login(self.seller)
+        self.assertEqual(self.client.get(url).status_code, 302)
+        self.client.force_login(self.admin)
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+        body = response.content.decode("utf-8")
+        self.assertIn("'=HYPERLINK", body)
+
+    def test_my_export_contains_only_own_items(self):
+        other = User.objects.create_user("jiny", password="pw-Test-12345")
+        GeneratedListing.objects.create(
+            owner=other, product_name="Cizi vec", product_category="Fashion",
+            original_price=1, estimated_resale_price=2, demand_score="Low",
+            ai_title="t", ai_description="d",
+        )
+        self.client.force_login(self.seller)
+        body = self.client.get(reverse("export_my_listings_csv")).content.decode("utf-8")
+        self.assertIn("Rozpracováno", body)
+        self.assertNotIn("Cizi vec", body)
+
+
+# ── Validace odhadu ───────────────────────────────────────────────────────────
+
+class ValidateEstimatesTests(SimpleTestCase):
+    def test_metrics_are_computed_from_reference_prices(self):
+        from products.management.commands.validate_estimates import evaluate, summarize
+        rows = [
+            {"name": "A", "category": "Sneakers", "condition": "Good", "original_price": "50",
+             "reference_price": "100", "ebay_avg": "100", "ebay_lowest": "80", "ebay_highest": "120"},
+            {"name": "B", "category": "Fashion", "condition": "Good", "original_price": "20",
+             "reference_price": "", "ebay_avg": "", "ebay_lowest": "", "ebay_highest": ""},
+        ]
+        results, skipped = evaluate(rows)
+        self.assertEqual(skipped, 1)
+        self.assertEqual(len(results), 1)
+        expected = ai_engine.calculate_estimated_price(50, "Good", ebay_avg=100, ebay_lowest=80, ebay_highest=120)
+        self.assertEqual(results[0]["estimate"], expected)
+        summary = summarize(results)
+        self.assertAlmostEqual(summary["mae"], abs(expected - 100))
+        self.assertAlmostEqual(summary["mape"], abs(expected - 100))
+        self.assertEqual(results[0]["method"], "ebay")
+
+    def test_rules_only_estimates_are_reproducible(self):
+        from products.management.commands.validate_estimates import evaluate
+        rows = [{"name": "A", "category": "Fashion", "condition": "Good", "original_price": "30", "reference_price": "60"}]
+        self.assertEqual(evaluate(rows)[0][0]["estimate"], evaluate(rows)[0][0]["estimate"])
+
+    def test_generation_records_estimate_method_and_version(self):
+        ebay = ai_engine.run_ai_generation("Nike", "Sneakers", "Good", 50, ebay_avg=90, ebay_lowest=70, ebay_highest=110)
+        local = ai_engine.run_ai_generation("Nike", "Sneakers", "Good", 50)
+        self.assertEqual(ebay["estimate_method"], "ebay_market")
+        self.assertEqual(local["estimate_method"], "local_rules")
+        self.assertEqual(local["algorithm_version"], ai_engine.ALGORITHM_VERSION)
+
+
+# ── Odolnost eBay integrace ───────────────────────────────────────────────────
+
+class EbayFailureHandlingTests(SimpleTestCase):
+    @patch("products.services._get_ebay_access_token", return_value=None)
+    def test_missing_credentials_return_unavailable(self, _token):
+        self.assertFalse(services.fetch_ebay_prices("Nike")["available"])
+
+    @patch("products.services.requests.get", side_effect=services.requests.exceptions.Timeout)
+    @patch("products.services._get_ebay_access_token", return_value="token")
+    def test_timeout_does_not_raise(self, _token, _get):
+        result = services.fetch_ebay_prices("Nike")
+        self.assertFalse(result["available"])
+        self.assertIn("timed out", result["error"])
+
+    @patch("products.services.requests.get")
+    @patch("products.services._get_ebay_access_token", return_value="token")
+    def test_http_error_and_empty_results_do_not_raise(self, _token, mock_get):
+        response = Mock()
+        response.raise_for_status.side_effect = services.requests.exceptions.HTTPError(response=Mock(status_code=500))
+        mock_get.return_value = response
+        self.assertFalse(services.fetch_ebay_prices("Nike")["available"])
+        empty = Mock(); empty.raise_for_status.return_value = None; empty.json.return_value = {"itemSummaries": [], "total": 0}
+        mock_get.return_value = empty
+        self.assertFalse(services.fetch_ebay_prices("Nike")["available"])
+
+
+# ── Veřejné tržiště, oblíbené a nahlášení ─────────────────────────────────────
+
+class MarketplaceTests(TestCase):
+    def setUp(self):
+        self.owner = User.objects.create_user("prodejce", password="pw-Test-12345")
+        self.buyer = User.objects.create_user("kupec", password="pw-Test-12345")
+        base = dict(product_category="Sneakers", original_price=40, estimated_resale_price=90,
+                    demand_score="High", ai_title="Titulek", ai_description="Popis")
+        self.public = GeneratedListing.objects.create(
+            owner=self.owner, product_name="Verejna vec", status=ListingStatus.LISTED, is_public=True,
+            notes="SOUKROMA-POZNAMKA", **base)
+        self.private = GeneratedListing.objects.create(
+            owner=self.owner, product_name="Soukroma vec", status=ListingStatus.LISTED, is_public=False, **base)
+        self.ready = GeneratedListing.objects.create(
+            owner=self.owner, product_name="Pripravena vec", status=ListingStatus.READY, **base)
+
+    def test_marketplace_shows_only_public_listed_items(self):
+        body = self.client.get(reverse("marketplace_listings")).content.decode()
+        self.assertIn("Verejna vec", body)
+        self.assertNotIn("Soukroma vec", body)
+        self.assertNotIn("Pripravena vec", body)
+
+    def test_public_detail_does_not_leak_private_data(self):
+        body = self.client.get(reverse("public_listing_detail", args=[self.public.pk])).content.decode()
+        self.assertNotIn("SOUKROMA-POZNAMKA", body)
+        self.assertNotIn("40 €", body)  # pořizovací cena zůstává soukromá
+
+    def test_non_public_detail_is_404(self):
+        self.assertEqual(self.client.get(reverse("public_listing_detail", args=[self.private.pk])).status_code, 404)
+        self.assertEqual(self.client.get(reverse("public_listing_detail", args=[self.ready.pk])).status_code, 404)
+
+    def test_sold_listing_disappears_from_marketplace(self):
+        self.public.status = ListingStatus.SOLD; self.public.is_public = False; self.public.save()
+        self.assertNotIn("Verejna vec", self.client.get(reverse("marketplace_listings")).content.decode())
+
+    def test_favorite_requires_login_and_toggles(self):
+        url = reverse("toggle_favorite_listing", args=[self.public.pk])
+        self.assertEqual(self.client.post(url).status_code, 302)  # anonym -> přihlášení
+        self.assertEqual(self.public.favorited_by.count() if hasattr(self.public, "favorited_by") else 0, 0)
+        self.client.force_login(self.buyer)
+        self.client.post(url)
+        self.assertTrue(self.buyer.favorite_listings.filter(listing=self.public).exists())
+        self.client.post(url)
+        self.assertFalse(self.buyer.favorite_listings.filter(listing=self.public).exists())
+
+    def test_owner_cannot_favorite_own_listing(self):
+        self.client.force_login(self.owner)
+        self.client.post(reverse("toggle_favorite_listing", args=[self.public.pk]))
+        self.assertFalse(self.owner.favorite_listings.exists())
+
+    def test_favorites_page_lists_only_still_listed_items(self):
+        from products.models import FavoriteListing
+        FavoriteListing.objects.create(user=self.buyer, listing=self.public)
+        self.client.force_login(self.buyer)
+        self.assertIn("Verejna vec", self.client.get(reverse("favorite_listings")).content.decode())
+        self.public.status = ListingStatus.SOLD; self.public.is_public = False; self.public.save()
+        self.assertNotIn("Verejna vec", self.client.get(reverse("favorite_listings")).content.decode())
+
+    def test_report_is_created_once_and_not_for_own_listing(self):
+        from products.models import ListingReport
+        url = reverse("report_public_listing", args=[self.public.pk])
+        self.client.force_login(self.buyer)
+        self.client.post(url, {"reason": "spam", "details": "x"})
+        self.client.post(url, {"reason": "spam", "details": "x"})
+        self.assertEqual(ListingReport.objects.filter(listing=self.public).count(), 1)
+        self.client.force_login(self.owner)
+        self.client.post(url, {"reason": "spam"})
+        self.assertEqual(ListingReport.objects.filter(listing=self.public).count(), 1)
+
+    def test_report_rejects_invalid_reason_and_enforces_hourly_limit(self):
+        from products.models import ListingReport
+        self.client.force_login(self.buyer)
+        self.client.post(reverse("report_public_listing", args=[self.public.pk]), {"reason": "neexistuje"})
+        self.assertEqual(ListingReport.objects.count(), 0)
+        base = dict(product_category="Fashion", original_price=1, estimated_resale_price=2, demand_score="Low",
+                    ai_title="t", ai_description="d", status=ListingStatus.LISTED, is_public=True)
+        for i in range(6):
+            item = GeneratedListing.objects.create(owner=self.owner, product_name=f"Vec {i}", **base)
+            self.client.post(reverse("report_public_listing", args=[item.pk]), {"reason": "spam"})
+        self.assertEqual(ListingReport.objects.filter(reporter=self.buyer).count(), 5)
+
+    def test_seller_profile_lists_only_public_items(self):
+        body = self.client.get(reverse("seller_profile", args=[self.owner.pk])).content.decode()
+        self.assertIn("Verejna vec", body)
+        self.assertNotIn("Soukroma vec", body)
+
+
+# ── Vlastnictví záznamů ───────────────────────────────────────────────────────
+
+class OwnershipTests(TestCase):
+    def setUp(self):
+        self.owner = User.objects.create_user("vlastnik", password="pw-Test-12345")
+        self.intruder = User.objects.create_user("cizi", password="pw-Test-12345")
+        self.listing = GeneratedListing.objects.create(
+            owner=self.owner, product_name="Tajna vec 777", product_category="Fashion", original_price=10,
+            estimated_resale_price=20, demand_score="Low", ai_title="t", ai_description="d")
+
+    def test_other_user_cannot_view_change_or_delete_listing(self):
+        self.client.force_login(self.intruder)
+        pk = self.listing.pk
+        self.assertEqual(self.client.get(reverse("ai_listing_detail", args=[pk])).status_code, 404)
+        self.assertEqual(self.client.post(reverse("update_ai_listing", args=[pk]), {"status": "listed"}).status_code, 404)
+        self.assertEqual(self.client.post(reverse("update_ai_listing_status", args=[pk]), {"status": "listed"}).status_code, 404)
+        self.assertEqual(self.client.post(reverse("delete_ai_listing", args=[pk])).status_code, 404)
+        self.listing.refresh_from_db()
+        self.assertEqual(self.listing.status, ListingStatus.READY)
+        self.assertTrue(GeneratedListing.objects.filter(pk=pk).exists())
+
+    def test_inventory_shows_only_own_items(self):
+        self.client.force_login(self.intruder)
+        self.assertNotIn("Tajna vec 777", self.client.get(reverse("my_ai_listings")).content.decode())
+
+
+# ── Celý scénář: registrace → nabídka → tržiště → prodej → statistiky ─────────
+
+class EndToEndScenarioTests(TestCase):
+    @patch("products.views.fetch_ebay_prices", return_value={"available": False, "error": "výpadek"})
+    def test_full_reseller_workflow(self, _ebay):
+        # 1) registrace a přihlášení
+        self.client.post(reverse("register"), {"username": "reseller", "email": "r@example.cz",
+                                               "password": "Silne-heslo-98765", "password2": "Silne-heslo-98765"})
+        self.assertTrue(self.client.login(username="reseller", password="Silne-heslo-98765"))
+        # 2) vygenerování nabídky (eBay nedostupné, aplikace musí fungovat dál)
+        response = self.client.post(reverse("generate_listing"), {
+            "product_name": "Nike Air Max 90", "product_category": "Sneakers", "condition": "Good",
+            "original_price": 50, "shipping_cost": 5, "platform_fee_percent": "5", "platform_fee_fixed": 0,
+            "selling_platform": "vinted"})
+        listing = GeneratedListing.objects.get(owner__username="reseller")
+        self.assertRedirects(response, reverse("ai_listing_detail", args=[listing.pk]))
+        self.assertEqual(listing.estimate_method, "local_rules")
+        self.assertGreaterEqual(listing.estimated_resale_price, 55)
+        # 3) vystavení na veřejném tržišti
+        self.client.post(reverse("update_ai_listing", args=[listing.pk]), {"status": "listed", "is_public": "on"})
+        listing.refresh_from_db()
+        self.assertTrue(listing.is_public)
+        self.assertIn("Nike Air Max 90", self.client.get(reverse("marketplace_listings")).content.decode())
+        # 4) prodej se skutečnými hodnotami
+        self.client.post(reverse("update_ai_listing", args=[listing.pk]), {
+            "status": "sold", "actual_sale_price": 100, "actual_shipping_cost": 6, "actual_platform_fee": "5.00"})
+        listing.refresh_from_db()
+        self.assertEqual(listing.status, ListingStatus.SOLD)
+        self.assertFalse(listing.is_public)
+        self.assertEqual(listing.realized_net_profit, Decimal("39.00"))  # 100 - 50 - 6 - 5
+        self.assertNotIn("Nike Air Max 90", self.client.get(reverse("marketplace_listings")).content.decode())
+        # 5) export a statistiky správce
+        self.assertIn("Nike Air Max 90", self.client.get(reverse("export_my_listings_csv")).content.decode())
+        admin = User.objects.create_user("spravce", password="pw-Test-12345", is_staff=True)
+        self.client.force_login(admin)
+        from products.admin_stats import build_admin_stats
+        stats = build_admin_stats()
+        self.assertEqual(stats["profit"], Decimal("39.00"))
+        self.assertEqual(self.client.get(reverse("admin_dashboard")).status_code, 200)

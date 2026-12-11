@@ -53,6 +53,7 @@ resale_ai/
 ├── products/                         # modely, formuláře, views a aplikační logika
 │   ├── migrations/                   # databázová schémata
 │   ├── management/commands/           # příkaz seed_data pro ukázková data
+│   ├── admin_stats.py                # statistiky administrátorského dashboardu
 │   └── tests.py                      # automatické testy aplikace
 ├── templates/                        # společné a stránkové Django šablony
 ├── static/css/                       # vlastní styly
@@ -113,22 +114,45 @@ V GitHubu nastav citlivé hodnoty jako **repository secrets** v `Settings → Se
 - **Generátor** (`/generate-listing/`): zadání údajů o zboží a zobrazení odhadu, návrhu nabídky a orientačního porovnání cen.
 - **Přehled a inventář** (`/dashboard/`, `/my-ai-listings/`): sledování připravených, vystavených a prodaných položek a výsledků.
 - **Detail nabídky** (`/my-ai-listings/<id>/`): změna stavu, zadání skutečné prodejní ceny, dopravy a poplatku.
+- **Veřejné tržiště** (`/marketplace/`, `/my-favorites/`): nabídky, které prodejce označil jako veřejné, oblíbené položky, profil prodejce a nahlášení nabídky. Veřejně se nikdy nezobrazuje pořizovací cena, poznámky ani zisk.
+- **Export CSV** (`/my-ai-listings/export.csv`): stažení vlastního inventáře.
+- **Statistiky platformy** (`/admin-dashboard/`, jen správce): tržby a zisk uživatelů, měsíční vývoj, žebříček prodejců, výsledky podle platformy a kategorie, export všech nabídek.
 - **Správa katalogu** (`/admin/`): administrace dostupná účtu se správcovskými oprávněními.
+
+## Cenový odhad a jeho ověření
+
+Odhad je **pravidlový algoritmus, nikoli natrénovaný model**. Koeficienty podle stavu zboží jsou odhadnuty autorem a nejsou empiricky odvozené z prodejních dat. U každé nabídky se ukládá metoda odhadu (`ebay_market` nebo `local_rules`), verze algoritmu, počet porovnaných nabídek a čas. Podrobný popis, omezení a postup validace jsou v [docs/VALIDACE_ALGORITMU.md](docs/VALIDACE_ALGORITMU.md). Chybu odhadu proti referenčním cenám spočítá:
+
+```bash
+python manage.py validate_estimates docs/validace/validacni_data.csv
+```
+
+## Testy
+
+```bash
+python manage.py test products
+```
+
+Testy pokrývají výpočty zisku a odhadu, komunikaci s eBay včetně výpadků (časový limit, chyba HTTP, prázdný výsledek, chybějící přihlašovací údaje), vlastnictví záznamů, veřejné tržiště, oblíbené a nahlášení, administrátorský dashboard a export. `EndToEndScenarioTests` prochází celý scénář od registrace přes vystavení a prodej po statistiky správce.
 
 ## Možná budoucí vylepšení
 
-- Doplnit další zdroje tržních dat a porovnávání podle přesnějších parametrů zboží.
-- Přidat export inventáře a přehledů do CSV.
-- Rozšířit testy o další scénáře práce s formuláři a externím API.
+- Naplnit a vyhodnotit validační sadu 30–50 položek a podle výsledků upravit koeficienty.
+- Doplnit další zdroje tržních dat (např. ceny dokončených prodejů) a použít medián místo průměru.
+- Více fotografií u nabídky, historie ceny a upozornění na zastaralé nabídky.
+- Omezení počtu pokusů o přihlášení a procesy pro správu osobních údajů.
 - Připravit nasazovací návod pro konkrétní hosting.
 
 ## Screenshoty
 
-Zatím nejsou přiloženy. Před odevzdáním doplň vlastní snímky a odstraň z nich osobní údaje.
+| | |
+|---|---|
+| ![Domovská stránka](docs/screenshots/domovska.jpg) | ![Katalog](docs/screenshots/katalog.jpg) |
+| ![Generátor nabídky](docs/screenshots/generator.jpg) | ![Detail nabídky](docs/screenshots/detail-nabidky.jpg) |
+| ![Inventář](docs/screenshots/inventar.jpg) | ![Veřejné tržiště](docs/screenshots/trziste.jpg) |
+| ![Detail na tržišti](docs/screenshots/detail-trziste.jpg) | ![Statistiky správce](docs/screenshots/admin-dashboard.jpg) |
 
-- Domovská stránka: `[doplnit screenshot]`
-- Katalog a detail produktu: `[doplnit screenshot]`
-- Přehled prodejce a generátor nabídky: `[doplnit screenshot]`
+Screenshoty jsou pořízeny s ukázkovými daty (`seed_data` a vygenerované demonstrační nabídky), ne ze skutečného provozu.
 
 ## Autor a škola
 

@@ -2,15 +2,15 @@
 
 ## Co algoritmus je a není
 
-Odhad ceny v `products/ai_engine.py` je **deterministické pravidlové řešení** (verze `pravidla-v1`). Není to model naučený na prodejních datech ani jazykový model. Slovo „AI“ v názvu aplikace označuje automatickou pomoc s přípravou nabídky, nikoli strojové učení.
+Odhad ceny v `products/ai_engine.py` je **deterministické pravidlové řešení** (verze `pravidla-v2`). Není to model naučený na prodejních datech ani jazykový model. Slovo „AI“ v názvu aplikace označuje automatickou pomoc s přípravou nabídky, nikoli strojové učení.
 
 ## Jak se cena určuje
 
 **1. Jsou k dispozici ceny z eBay** (`estimate_method = ebay_market`)
 
 1. `services.fetch_ebay_prices` vyhledá až 50 nabídek s pevnou cenou (`FIXED_PRICE`) na trhu `EBAY_MARKETPLACE_ID` (výchozí `EBAY_DE`).
-2. Použijí se jen položky v **EUR**. Z nich se spočítá průměr, minimum, maximum a počet.
-3. Odhad = průměr × koeficient stavu × (1,03, pokud popis obsahuje např. „limited“, „mint“, „sealed“).
+2. Použijí se jen položky v **EUR**. Z nich se spočítá průměr, **medián**, minimum, maximum a počet.
+3. Odhad = **medián** (není-li k dispozici, průměr) × koeficient stavu × (1,03, pokud popis obsahuje např. „limited“, „mint“, „sealed“).
 4. Koeficienty stavu: Nové 1,02 · Jako nové 1,00 · Velmi dobrý 0,97 · Dobrý 0,93 · Opotřebený 0,87.
 5. Výsledek se **omezí na rozsah** nejnižší až nejvyšší nalezené ceny.
 
@@ -23,7 +23,7 @@ Odhad = pořizovací cena × koeficient stavu (Nové 1,0 · Jako nové 0,92 · V
 | Otázka | Odpověď |
 |---|---|
 | Jsou koeficienty empiricky odvozené? | **Ne.** Jsou odhadnuté autorem. Jejich ověření je účelem validace níže. |
-| Jaký statistický postup se používá? | Průměr cen aktivních nabídek, omezený na rozsah min–max. Medián by byl vůči odlehlým hodnotám odolnější a je v plánu vylepšení. |
+| Jaký statistický postup se používá? | Medián cen aktivních nabídek (odolný vůči přemrštěným nebo podezřele levným nabídkám), omezený na rozsah min–max. Průměr se ukládá a používá pro textový verdikt. |
 | Jsou eBay ceny prodejní ceny? | **Ne.** Browse API vrací **aktivní nabídky**, tedy ceny, za které se zboží teprve nabízí. Skutečné prodejní ceny bývají nižší. V aplikaci je to uvedeno ve verdiktu. |
 | Co měny? | Započítávají se pouze nabídky v EUR, ostatní se ignorují. |
 | Co doprava? | Cena dopravy v nabídkách eBay se do porovnání **nezapočítává**. Doprava se zadává zvlášť a vstupuje do výpočtu zisku. |
@@ -36,7 +36,7 @@ Cílem je zjistit, jak velká je chyba odhadu proti nezávislým cenám. Doporu�
 
 1. Vyber **30–50 položek** z různých kategorií a stavů.
 2. Pro každou zapiš do `docs/validace/validacni_data.csv`:
-   `name, category, condition, original_price, reference_price` a volitelně `ebay_avg, ebay_lowest, ebay_highest`.
+   `name, category, condition, original_price, reference_price` a volitelně `ebay_avg, ebay_median, ebay_lowest, ebay_highest`.
    - `reference_price` je **nezávislá cena**, ideálně skutečná prodejní cena stejného nebo velmi podobného kusu (např. z vlastních prodejů nebo z dokončených prodejů na Vinted/eBay). Nepoužívej cenu, ze které odhad vychází.
    - `category` musí být hodnota z výčtu (např. `Sneakers`, `Fashion`, `Electronics`), `condition` jedna z `New`, `Like New`, `Very Good`, `Good`, `Fair`.
    - Ceny z eBay si zaznamenej v den měření, aby byl výsledek opakovatelný offline.

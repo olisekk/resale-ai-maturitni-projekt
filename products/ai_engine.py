@@ -40,7 +40,7 @@ CATEGORY_HOOKS = {
 }
 
 
-ALGORITHM_VERSION = "pravidla-v1"
+ALGORITHM_VERSION = "pravidla-v2"
 
 
 def calculate_demand_score(product_name: str, category: str) -> str:
@@ -59,8 +59,13 @@ def calculate_estimated_price(
     ebay_avg: int | None = None,
     ebay_lowest: int | None = None,
     ebay_highest: int | None = None,
+    ebay_median: int | None = None,
 ) -> int:
-    """Odhadne cenu podle stavu; dostupné aktivní nabídky eBay mají přednost."""
+    """Odhadne cenu podle stavu; dostupné aktivní nabídky eBay mají přednost.
+
+    Je-li k dispozici medián cen, použije se místo průměru, protože je odolnější
+    vůči odlehlým hodnotám (např. přemrštěné nebo podezřele levné nabídky).
+    """
     premium_words = ("rare", "limited", "collector", "mint", "authentic", "deadstock", "vintage", "box", "sealed")
     description_text = (description or "").lower()
     premium_boost = 1.03 if any(word in description_text for word in premium_words) else 1.0
@@ -77,7 +82,8 @@ def calculate_estimated_price(
             "Fair": 0.87,
         }.get(condition, 0.93)
 
-        estimate = int(round(ebay_avg * condition_adjustment * premium_boost))
+        market_center = ebay_median or ebay_avg
+        estimate = int(round(market_center * condition_adjustment * premium_boost))
         # Výsledek držíme v rozsahu pozorovaných nabídkových cen.
         return max(market_floor, min(market_ceiling, estimate))
 
@@ -191,6 +197,7 @@ def run_ai_generation(
     ebay_lowest: int | None = None,
     ebay_highest: int | None = None,
     description: str = "",
+    ebay_median: int | None = None,
 ) -> dict:
     """Spustí lokální cenový odhad a sestaví návrh titulku, textu i verdiktu."""
     demand_score           = calculate_demand_score(product_name, category)
@@ -201,6 +208,7 @@ def run_ai_generation(
         ebay_avg=ebay_avg,
         ebay_lowest=ebay_lowest,
         ebay_highest=ebay_highest,
+        ebay_median=ebay_median,
     )
     ai_title               = generate_title(product_name, demand_score, condition)
     ai_description         = generate_description(

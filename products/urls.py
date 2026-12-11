@@ -34,6 +34,7 @@ urlpatterns = [
     path("dashboard/",                    views.seller_dashboard,   name="seller_dashboard"),
     path("my-ai-listings/",               views.my_ai_listings,     name="my_ai_listings"),
     path("my-ai-listings/export.csv",     views.export_my_listings_csv, name="export_my_listings_csv"),
+    path("my-ai-listings/summary.csv",    views.export_my_summary_csv, name="export_my_summary_csv"),
     path("my-ai-listings/<int:pk>/",      views.ai_listing_detail,  name="ai_listing_detail"),
     path("my-ai-listings/<int:pk>/update/", views.update_ai_listing, name="update_ai_listing"),
     path("my-ai-listings/<int:pk>/status/", views.update_ai_listing_status, name="update_ai_listing_status"),

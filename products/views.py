@@ -459,6 +459,7 @@ def generate_listing(request):
             ebay_avg    = ebay_result.get("avg") if ebay_result.get("available") else None
             ebay_lowest = ebay_result.get("lowest") if ebay_result.get("available") else None
             ebay_highest = ebay_result.get("highest") if ebay_result.get("available") else None
+            ebay_median  = ebay_result.get("median") if ebay_result.get("available") else None
 
             # 2. Run AI generation (includes verdict)
             ai = run_ai_generation(
@@ -469,6 +470,7 @@ def generate_listing(request):
                 ebay_avg       = ebay_avg,
                 ebay_lowest    = ebay_lowest,
                 ebay_highest   = ebay_highest,
+                ebay_median    = ebay_median,
                 description    = cd.get("description", ""),
             )
 
@@ -497,6 +499,7 @@ def generate_listing(request):
                 ebay_avg_price         = ebay_result.get("avg")     if ebay_result.get("available") else None,
                 ebay_lowest_price      = ebay_result.get("lowest")  if ebay_result.get("available") else None,
                 ebay_highest_price     = ebay_result.get("highest") if ebay_result.get("available") else None,
+                ebay_median_price      = ebay_median,
                 ebay_currency          = ebay_result.get("currency", "") if ebay_result.get("available") else "",
                 ebay_result_count      = ebay_result.get("total_results", 0) if ebay_result.get("available") else 0,
                 ebay_fetched_at        = timezone.now() if ebay_result.get("available") else None,
@@ -664,6 +667,36 @@ def delete_ai_listing(request, pk):
         messages.success(request, "Nabídka byla smazána.")
         return redirect("my_ai_listings")
     return redirect("ai_listing_detail", pk=pk)
+
+
+# ── Ekonomický přehled uživatele (CSV) ────────────────────────────────────────
+
+@login_required(login_url="/login/")
+def export_my_summary_csv(request):
+    """Měsíční a kategoriový přehled tržeb, nákladů a zisku z prodaných položek."""
+    sold = GeneratedListing.objects.filter(
+        owner=request.user, status=ListingStatus.SOLD, actual_sale_price__isnull=False
+    )
+    months, categories = {}, {}
+    for item in sold:
+        when = item.sold_at or item.created_at
+        for bucket, key in ((months, when.strftime("%Y-%m")), (categories, item.get_product_category_display())):
+            row = bucket.setdefault(key, {"sold": 0, "revenue": 0, "cost": 0, "profit": 0})
+            row["sold"] += 1
+            row["revenue"] += item.actual_sale_price
+            row["cost"] += item.original_price
+            row["profit"] += item.realized_net_profit
+    response = HttpResponse(content_type="text/csv; charset=utf-8")
+    response["Content-Disposition"] = 'attachment; filename="ekonomicky-prehled.csv"'
+    response.write("\ufeff")
+    writer = csv.writer(response, delimiter=";")
+    for title, bucket in (("Měsíc", months), ("Kategorie", categories)):
+        writer.writerow([title, "Prodáno", "Tržby", "Pořizovací náklady", "Čistý zisk"])
+        for key in sorted(bucket):
+            r = bucket[key]
+            writer.writerow([_csv_cell(key), r["sold"], r["revenue"], r["cost"], r["profit"]])
+        writer.writerow([])
+    return response
 
 
 # ── Admin dashboard a CSV export ──────────────────────────────────────────────

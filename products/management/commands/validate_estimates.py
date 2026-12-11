@@ -5,7 +5,7 @@ Použití:
 
 Vstupní CSV (oddělovač `,` nebo `;`, kódování UTF-8) má sloupce:
     name, category, condition, original_price, reference_price
-a volitelně ebay_avg, ebay_lowest, ebay_highest (ceny aktivních nabídek eBay
+a volitelně ebay_avg, ebay_median, ebay_lowest, ebay_highest (ceny aktivních nabídek eBay
 zaznamenané v době měření; příkaz se tak spouští offline a opakovatelně).
 
 `reference_price` je nezávislá cena, např. skutečná prodejní cena stejného
@@ -49,6 +49,7 @@ def evaluate(rows):
             ebay_avg=ebay_avg,
             ebay_lowest=_int(row.get("ebay_lowest")),
             ebay_highest=_int(row.get("ebay_highest")),
+            ebay_median=_int(row.get("ebay_median")),
         )
         error = estimate - reference
         results.append({

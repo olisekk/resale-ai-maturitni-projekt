@@ -115,7 +115,7 @@ V GitHubu nastav citlivé hodnoty jako **repository secrets** v `Settings → Se
 - **Přehled a inventář** (`/dashboard/`, `/my-ai-listings/`): sledování připravených, vystavených a prodaných položek a výsledků.
 - **Detail nabídky** (`/my-ai-listings/<id>/`): změna stavu, zadání skutečné prodejní ceny, dopravy a poplatku.
 - **Veřejné tržiště** (`/marketplace/`, `/my-favorites/`): nabídky, které prodejce označil jako veřejné, oblíbené položky, profil prodejce a nahlášení nabídky. Veřejně se nikdy nezobrazuje pořizovací cena, poznámky ani zisk.
-- **Export CSV** (`/my-ai-listings/export.csv`): stažení vlastního inventáře.
+- **Export CSV** (`/my-ai-listings/export.csv`, `/my-ai-listings/summary.csv`): stažení vlastního inventáře a ekonomického přehledu po měsících a kategoriích.
 - **Statistiky platformy** (`/admin-dashboard/`, jen správce): tržby a zisk uživatelů, měsíční vývoj, žebříček prodejců, výsledky podle platformy a kategorie, export všech nabídek.
 - **Správa katalogu** (`/admin/`): administrace dostupná účtu se správcovskými oprávněními.
 
@@ -138,7 +138,7 @@ Testy pokrývají výpočty zisku a odhadu, komunikaci s eBay včetně výpadků
 ## Možná budoucí vylepšení
 
 - Naplnit a vyhodnotit validační sadu 30–50 položek a podle výsledků upravit koeficienty.
-- Doplnit další zdroje tržních dat (např. ceny dokončených prodejů) a použít medián místo průměru.
+- Doplnit další zdroje tržních dat (např. ceny dokončených prodejů).
 - Více fotografií u nabídky, historie ceny a upozornění na zastaralé nabídky.
 - Omezení počtu pokusů o přihlášení a procesy pro správu osobních údajů.
 - Připravit nasazovací návod pro konkrétní hosting.

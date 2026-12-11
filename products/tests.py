@@ -849,3 +849,30 @@ class EndToEndScenarioTests(TestCase):
         stats = build_admin_stats()
         self.assertEqual(stats["profit"], Decimal("39.00"))
         self.assertEqual(self.client.get(reverse("admin_dashboard")).status_code, 200)
+
+
+class MedianAndSummaryExportTests(TestCase):
+    def test_estimate_uses_median_when_available(self):
+        skewed = ai_engine.calculate_estimated_price(50, "Like New", ebay_avg=200, ebay_median=100, ebay_lowest=50, ebay_highest=400)
+        self.assertEqual(skewed, 100)
+
+    @patch("products.services.requests.get")
+    @patch("products.services._get_ebay_access_token", return_value="token")
+    def test_fetch_ebay_prices_returns_median(self, _token, mock_get):
+        response = Mock(); response.raise_for_status.return_value = None
+        response.json.return_value = {"itemSummaries": [{"price": {"currency": "EUR", "value": v}} for v in ("10", "12", "200")]}
+        mock_get.return_value = response
+        result = services.fetch_ebay_prices("Nike")
+        self.assertEqual(result["median"], 12)
+        self.assertEqual(result["avg"], 74)
+
+    def test_summary_export_aggregates_only_own_sold_items(self):
+        me = User.objects.create_user("ja", password="pw-Test-12345")
+        other = User.objects.create_user("on", password="pw-Test-12345")
+        base = dict(product_category="Fashion", estimated_resale_price=50, demand_score="Low", ai_title="t", ai_description="d", status=ListingStatus.SOLD)
+        GeneratedListing.objects.create(owner=me, product_name="A", original_price=20, actual_sale_price=60, actual_shipping_cost=5, actual_platform_fee=Decimal("5.00"), **base)
+        GeneratedListing.objects.create(owner=other, product_name="B", original_price=1, actual_sale_price=999, **base)
+        self.client.force_login(me)
+        body = self.client.get(reverse("export_my_summary_csv")).content.decode("utf-8")
+        self.assertIn(";1;60;20;30", body)  # 60 - 20 - 5 - 5
+        self.assertNotIn("999", body)

@@ -279,6 +279,7 @@ class GeneratedListing(models.Model):
     ebay_avg_price     = models.IntegerField(blank=True, null=True)
     ebay_lowest_price  = models.IntegerField(blank=True, null=True)
     ebay_highest_price = models.IntegerField(blank=True, null=True)
+    ebay_median_price  = models.IntegerField(blank=True, null=True)
     ebay_currency      = models.CharField(max_length=3, blank=True, default="USD")
     ebay_result_count  = models.PositiveIntegerField(default=0)
     ebay_fetched_at    = models.DateTimeField(blank=True, null=True)

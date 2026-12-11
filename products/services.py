@@ -2,6 +2,8 @@
 products/services.py
 eBay market price lookup via official eBay Browse API with OAuth.
 """
+import statistics
+
 import requests
 import base64
 
@@ -148,6 +150,7 @@ def fetch_ebay_prices(product_name: str) -> dict:
         return {
             "available":     True,
             "avg":           int(round(sum(prices) / len(prices))),
+            "median":        int(round(statistics.median(prices))),
             "lowest":        int(min(prices)),
             "highest":       int(max(prices)),
             "total_results": len(prices),

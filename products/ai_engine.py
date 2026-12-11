@@ -40,6 +40,9 @@ CATEGORY_HOOKS = {
 }
 
 
+ALGORITHM_VERSION = "pravidla-v1"
+
+
 def calculate_demand_score(product_name: str, category: str) -> str:
     """Určí orientační úroveň zájmu podle názvu a kategorie položky."""
     combined = (product_name + " " + category).lower()
@@ -215,4 +218,7 @@ def run_ai_generation(
         "ai_description":         ai_description,
         "price_verdict":          verdict_key,
         "verdict_message":        verdict_message,
+        # Dohledatelnost odhadu: jak a jakým algoritmem vznikl
+        "estimate_method":        "ebay_market" if ebay_avg else "local_rules",
+        "algorithm_version":      ALGORITHM_VERSION,
     }

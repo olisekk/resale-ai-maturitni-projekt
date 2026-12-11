@@ -58,6 +58,7 @@
             {% else %}Bez tržních dat{% endif %}
           </div>
           <p class="verdict-banner__msg mb-0">{{ listing.verdict_message }}</p>
+          {% if listing.algorithm_version %}<p class="small text-secondary mb-0 mt-2">Metoda odhadu: {% if listing.estimate_method == "ebay_market" %}ceny aktivních nabídek eBay ({{ listing.ebay_result_count }} nabídek){% else %}lokální pravidla{% endif %} · algoritmus {{ listing.algorithm_version }} · {{ listing.created_at|date:"j. n. Y H:i" }}</p>{% endif %}
         </div>
       </div>
 

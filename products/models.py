@@ -287,6 +287,10 @@ class GeneratedListing(models.Model):
     price_verdict      = models.CharField(max_length=10, choices=PriceVerdict.choices, default=PriceVerdict.UNKNOWN)
     verdict_message    = models.TextField(blank=True)
 
+    # Dohledatelnost odhadu
+    estimate_method    = models.CharField(max_length=20, blank=True, default="")
+    algorithm_version  = models.CharField(max_length=30, blank=True, default="")
+
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

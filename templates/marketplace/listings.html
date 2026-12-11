@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}Tržiště — ResaleAI{% endblock %}
+{% block content %}
+<div class="page-header"><div class="container">
+  <p class="section-label mb-2">Veřejné tržiště</p>
+  <h1 class="page-header__title">Nabídky prodejců</h1>
+  <p class="page-header__sub mb-0">Nabídky, které prodejci označili jako veřejné. Cena je cena požadovaná prodejcem.</p>
+</div></div>
+<div class="filters-bar"><div class="container">
+  <form method="get" class="d-flex flex-wrap align-items-center gap-3">
+    <div class="search-wrap flex-grow-1"><i class="bi bi-search search-icon"></i>
+      <input type="text" name="search" value="{{ search_query }}" class="form-control search-input" placeholder="Hledat nabídky…" /></div>
+    <select name="category" class="form-select filter-select" style="max-width:240px" onchange="this.form.submit()">
+      <option value="">Všechny kategorie</option>
+      {% for value, label in categories %}<option value="{{ value }}" {% if value == selected_category %}selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select>
+    <button type="submit" class="btn btn-filter-apply"><i class="bi bi-funnel-fill me-1"></i>Použít</button>
+    <a href="{% url 'marketplace_listings' %}" class="btn btn-filter-clear"><i class="bi bi-x-circle me-1"></i>Vymazat</a>
+  </form>
+</div></div>
+<div class="container py-5">
+  <div class="row g-4">
+    {% for listing in listings %}{% include "marketplace/_card.html" %}
+    {% empty %}<p class="text-secondary">Zatím tu nejsou žádné veřejné nabídky.</p>{% endfor %}
+  </div>
+  {% include "marketplace/_pager.html" %}
+</div>
+{% endblock %}

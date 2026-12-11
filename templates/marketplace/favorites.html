@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Oblíbené nabídky — ResaleAI{% endblock %}
+{% block content %}
+<div class="page-header"><div class="container">
+  <p class="section-label mb-2">Moje oblíbené</p>
+  <h1 class="page-header__title">Oblíbené nabídky</h1>
+  <p class="page-header__sub mb-0">Zobrazují se jen nabídky, které jsou stále vystavené a veřejné.</p>
+</div></div>
+<div class="container py-5">
+  <div class="row g-4">
+    {% for favorite in favorites %}{% with listing=favorite.listing %}{% include "marketplace/_card.html" %}{% endwith %}
+    {% empty %}<p class="text-secondary">Zatím nemáš žádné oblíbené nabídky. <a href="{% url 'marketplace_listings' %}">Prohlédnout tržiště</a></p>{% endfor %}
+  </div>
+  {% include "marketplace/_pager.html" %}
+</div>
+{% endblock %}

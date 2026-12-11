@@ -1,0 +1,18 @@
+<div class="col-sm-6 col-lg-4 col-xl-3">
+  <div class="product-card h-100">
+    <div class="product-card__img-wrap">
+      {% if listing.image %}<img src="{{ listing.image.url }}" alt="{{ listing.product_name }}" class="product-card__img" loading="lazy" />
+      {% elif listing.image_url %}<img src="{{ listing.image_url }}" alt="{{ listing.product_name }}" class="product-card__img" loading="lazy" />
+      {% else %}<div class="product-card__img-placeholder"><i class="bi bi-image fs-1"></i></div>{% endif %}
+      <span class="product-card__category-badge">{{ listing.get_product_category_display }}</span>
+    </div>
+    <div class="product-card__body">
+      <h6 class="product-card__name">{{ listing.product_name }}</h6>
+      <p class="product-card__desc">{{ listing.get_condition_display }} · prodejce <a href="{% url 'seller_profile' listing.owner_id %}">{{ listing.owner.username }}</a></p>
+      <div class="product-card__footer">
+        <div class="product-card__price">{{ listing.estimated_resale_price }} €</div>
+        <a href="{% url 'public_listing_detail' listing.pk %}" class="btn btn-card-view">Detail <i class="bi bi-arrow-right ms-1"></i></a>
+      </div>
+    </div>
+  </div>
+</div>

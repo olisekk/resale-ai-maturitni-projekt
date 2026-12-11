@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Prodejce {{ seller.username }} — ResaleAI{% endblock %}
+{% block content %}
+<div class="page-header"><div class="container">
+  <p class="section-label mb-2">Profil prodejce</p>
+  <h1 class="page-header__title">{{ seller.username }}</h1>
+  <p class="page-header__sub mb-0">Na platformě od {{ seller.date_joined|date:"j. n. Y" }} · veřejných nabídek: {{ listings|length }}</p>
+</div></div>
+<div class="container py-5">
+  <div class="row g-4">
+    {% for listing in listings %}{% include "marketplace/_card.html" %}
+    {% empty %}<p class="text-secondary">Tento prodejce nemá žádné veřejné nabídky.</p>{% endfor %}
+  </div>
+</div>
+{% endblock %}

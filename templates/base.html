@@ -41,6 +41,18 @@
             <i class="bi bi-fire me-1"></i>Trendy
           </a>
         </li>
+        <li class="nav-item">
+          <a class="nav-link nav-pill {% if request.resolver_match.url_name == 'marketplace_listings' or request.resolver_match.url_name == 'public_listing_detail' %}active{% endif %}" href="{% url 'marketplace_listings' %}">
+            <i class="bi bi-shop me-1"></i>Tržiště
+          </a>
+        </li>
+        {% if request.user.is_authenticated and not request.user.is_staff %}
+        <li class="nav-item">
+          <a class="nav-link nav-pill {% if request.resolver_match.url_name == 'favorite_listings' %}active{% endif %}" href="{% url 'favorite_listings' %}">
+            <i class="bi bi-heart me-1"></i>Oblíbené
+          </a>
+        </li>
+        {% endif %}
 
         <!-- User-only links -->
         {% if request.user.is_authenticated and not request.user.is_staff %}
@@ -73,6 +85,9 @@
           {% if request.user.is_staff %}
             <a class="btn btn-list-item" href="/products/add/">
               <i class="bi bi-plus-circle-fill me-1"></i>Přidat produkt
+            </a>
+            <a class="btn btn-admin-link" href="{% url 'admin_dashboard' %}">
+              <i class="bi bi-graph-up-arrow me-1"></i>Statistiky
             </a>
             <a class="btn btn-admin-link" href="/dashboard/requests/">
               <i class="bi bi-chat-left-dots-fill me-1"></i>Žádosti

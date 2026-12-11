@@ -1,0 +1,114 @@
+{% extends "base.html" %}
+{% block title %}Admin statistiky — ResaleAI{% endblock %}
+
+{% block content %}
+<header class="page-header page-header--slim">
+  <div class="container d-flex flex-wrap align-items-end justify-content-between gap-3">
+    <div>
+      <p class="section-label mb-2">Administrace</p>
+      <h1 class="page-header__title mb-1">Statistiky platformy</h1>
+      <p class="page-header__sub mb-0">Kolik uživatelé prodali, vydělali a co se prodává nejlépe.</p>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+      <a href="{% url 'export_all_listings_csv' %}" class="btn btn-outline-muted"><i class="bi bi-download me-2"></i>Export CSV</a>
+      <a href="{% url 'admin_requests' %}" class="btn btn-outline-muted"><i class="bi bi-chat-left-dots me-2"></i>Žádosti ({{ stats.open_requests }})</a>
+      <a href="/admin/products/listingreport/" class="btn btn-outline-muted"><i class="bi bi-flag me-2"></i>Nahlášení ({{ stats.open_reports }})</a>
+    </div>
+  </div>
+</header>
+
+<main class="container py-4 py-lg-5">
+  <section class="inventory-summary mb-4" aria-label="Klíčová čísla">
+    <div class="inventory-summary__item"><span>Uživatelů</span><strong>{{ stats.users.total }}</strong></div>
+    <div class="inventory-summary__item"><span>Nových za 30 dní</span><strong>{{ stats.users.new_30 }}</strong></div>
+    <div class="inventory-summary__item"><span>Aktivních prodejců</span><strong>{{ stats.users.sellers }}</strong></div>
+    <div class="inventory-summary__item"><span>Položek celkem</span><strong>{{ stats.listing_counts.total }}</strong></div>
+    <div class="inventory-summary__item"><span>Prodáno</span><strong>{{ stats.listing_counts.sold }}</strong></div>
+    <div class="inventory-summary__item"><span>Míra prodeje</span><strong>{{ stats.sell_through }} %</strong></div>
+  </section>
+
+  <section class="inventory-summary mb-5" aria-label="Finance">
+    <div class="inventory-summary__item"><span>Tržby uživatelů</span><strong>{{ stats.revenue|floatformat:2 }} €</strong></div>
+    <div class="inventory-summary__item"><span>Čistý zisk uživatelů</span><strong class="{% if stats.profit < 0 %}text-danger{% else %}text-success{% endif %}">{{ stats.profit|floatformat:2 }} €</strong></div>
+    <div class="inventory-summary__item"><span>Investováno do zboží</span><strong>{{ stats.invested|floatformat:2 }} €</strong></div>
+    <div class="inventory-summary__item"><span>Průměrná marže</span><strong>{{ stats.avg_margin }} %</strong></div>
+    <div class="inventory-summary__item"><span>Zisk na prodej</span><strong>{{ stats.avg_profit_per_sale|floatformat:2 }} €</strong></div>
+    <div class="inventory-summary__item"><span>Veřejných nabídek</span><strong>{{ stats.listing_counts.public }}</strong></div>
+  </section>
+
+  <div class="row g-4 mb-5">
+    <div class="col-lg-8">
+      <h2 class="section-title mb-3">Tržby a zisk po měsících</h2>
+      <div class="dashboard-empty" style="padding:1rem;text-align:initial"><canvas id="monthChart" height="130" aria-label="Graf tržeb a zisku po měsících" role="img"></canvas></div>
+    </div>
+    <div class="col-lg-4">
+      <h2 class="section-title mb-3">Zisk podle kategorií</h2>
+      <div class="dashboard-empty" style="padding:1rem;text-align:initial"><canvas id="catChart" height="220" aria-label="Zisk podle kategorií" role="img"></canvas></div>
+    </div>
+  </div>
+
+  <div class="row g-4">
+    <div class="col-lg-6">
+      <h2 class="section-title mb-3">Nejúspěšnější prodejci</h2>
+      {% if stats.top_users %}
+      <div class="table-responsive"><table class="table table-dark align-middle mb-0">
+        <thead><tr><th>#</th><th>Uživatel</th><th class="text-end">Prodáno</th><th class="text-end">Tržby</th><th class="text-end">Zisk</th></tr></thead>
+        <tbody>
+        {% for u in stats.top_users %}
+          <tr><td>{{ forloop.counter }}</td><td>{{ u.name }}</td><td class="text-end">{{ u.sold }}</td>
+          <td class="text-end">{{ u.revenue|floatformat:2 }} €</td>
+          <td class="text-end {% if u.profit < 0 %}text-danger{% else %}text-success{% endif %}">{{ u.profit|floatformat:2 }} €</td></tr>
+        {% endfor %}
+        </tbody></table></div>
+      {% else %}<p class="text-secondary">Zatím žádné dokončené prodeje.</p>{% endif %}
+    </div>
+
+    <div class="col-lg-6">
+      <h2 class="section-title mb-3">Platformy</h2>
+      {% if stats.platforms %}
+      <div class="table-responsive"><table class="table table-dark align-middle mb-4">
+        <thead><tr><th>Platforma</th><th class="text-end">Prodáno</th><th class="text-end">Tržby</th><th class="text-end">Zisk</th></tr></thead>
+        <tbody>
+        {% for p in stats.platforms %}
+          <tr><td>{{ p.name }}</td><td class="text-end">{{ p.sold }}</td><td class="text-end">{{ p.revenue|floatformat:2 }} €</td>
+          <td class="text-end {% if p.profit < 0 %}text-danger{% else %}text-success{% endif %}">{{ p.profit|floatformat:2 }} €</td></tr>
+        {% endfor %}
+        </tbody></table></div>
+      {% else %}<p class="text-secondary">Zatím žádné dokončené prodeje.</p>{% endif %}
+
+      <h2 class="section-title mb-3">Poslední prodeje</h2>
+      {% if stats.latest_sales %}
+      <div class="dashboard-list">
+        {% for s in stats.latest_sales %}
+        <div class="dashboard-list__row">
+          <span class="dashboard-list__name">{{ s.product_name }} <small class="text-secondary">— {{ s.owner.username }}</small></span>
+          <span class="dashboard-list__profit {% if s.realized_net_profit < 0 %}text-danger{% else %}text-success{% endif %}">{{ s.realized_net_profit|floatformat:2 }} €</span>
+          <span class="dashboard-list__date">{{ s.sold_at|default:s.created_at|date:"j. n. Y" }}</span>
+        </div>
+        {% endfor %}
+      </div>
+      {% endif %}
+    </div>
+  </div>
+</main>
+
+{{ stats.chart|json_script:"chart-data" }}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script>
+  const d = JSON.parse(document.getElementById('chart-data').textContent);
+  const grid = {color: 'rgba(148,163,184,.15)'};
+  const tick = {color: '#94a3b8'};
+  new Chart(document.getElementById('monthChart'), {
+    type: 'bar',
+    data: {labels: d.labels, datasets: [
+      {label: 'Tržby (€)', data: d.revenue, backgroundColor: 'rgba(99,102,241,.6)'},
+      {label: 'Zisk (€)', data: d.profit, backgroundColor: 'rgba(16,185,129,.7)'}]},
+    options: {plugins: {legend: {labels: tick}}, scales: {x: {grid, ticks: tick}, y: {grid, ticks: tick}}}
+  });
+  new Chart(document.getElementById('catChart'), {
+    type: 'doughnut',
+    data: {labels: d.cat_labels, datasets: [{data: d.cat_profit}]},
+    options: {plugins: {legend: {position: 'bottom', labels: tick}}}
+  });
+</script>
+{% endblock %}

@@ -1,3 +1,4 @@
+import csv
 from datetime import timedelta
 from decimal import Decimal
 
@@ -10,7 +11,7 @@ from django.contrib.admin.views.decorators import staff_member_required
 from django.contrib.auth import login, logout
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import User
-from django.http import Http404, JsonResponse
+from django.http import Http404, HttpResponse, JsonResponse
 from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
@@ -41,6 +42,7 @@ from .forms import (
 )
 from .services import save_ebay_prices_to_product, fetch_ebay_prices
 from .ai_engine import run_ai_generation
+from .admin_stats import build_admin_stats
 
 
 # ── Auth ──────────────────────────────────────────────────────────────────────
@@ -490,6 +492,8 @@ def generate_listing(request):
                 ai_description         = ai["ai_description"],
                 price_verdict          = ai["price_verdict"],
                 verdict_message        = ai["verdict_message"],
+                estimate_method        = ai["estimate_method"],
+                algorithm_version      = ai["algorithm_version"],
                 ebay_avg_price         = ebay_result.get("avg")     if ebay_result.get("available") else None,
                 ebay_lowest_price      = ebay_result.get("lowest")  if ebay_result.get("available") else None,
                 ebay_highest_price     = ebay_result.get("highest") if ebay_result.get("available") else None,
@@ -660,3 +664,54 @@ def delete_ai_listing(request, pk):
         messages.success(request, "Nabídka byla smazána.")
         return redirect("my_ai_listings")
     return redirect("ai_listing_detail", pk=pk)
+
+
+# ── Admin dashboard a CSV export ──────────────────────────────────────────────
+
+@staff_member_required(login_url="/login/")
+def admin_dashboard(request):
+    return render(request, "products/admin_dashboard.html", {"stats": build_admin_stats()})
+
+
+def _csv_cell(value):
+    """Ochrana proti CSV/Excel injection: buňky začínající = + - @ se vypíší jako text."""
+    text = "" if value is None else str(value)
+    return "'" + text if text[:1] in ("=", "+", "-", "@") else text
+
+
+def _listings_csv_response(queryset, filename, include_owner=False):
+    response = HttpResponse(content_type="text/csv; charset=utf-8")
+    response["Content-Disposition"] = f'attachment; filename="{filename}"'
+    response.write("\ufeff")  # BOM, aby Excel správně zobrazil češtinu
+    writer = csv.writer(response, delimiter=";")
+    header = ["ID", "Název", "Kategorie", "Stav zboží", "Stav", "Platforma",
+              "Pořizovací cena", "Odhad ceny", "Skutečná prodejní cena",
+              "Očekávaný zisk", "Realizovaný zisk", "Vytvořeno", "Prodáno"]
+    if include_owner:
+        header.insert(1, "Prodejce")
+    writer.writerow(header)
+    for item in queryset:
+        row = [
+            item.pk, _csv_cell(item.product_name), item.get_product_category_display(),
+            item.get_condition_display(), item.get_status_display(),
+            item.get_selling_platform_display(), item.original_price,
+            item.estimated_resale_price, item.actual_sale_price if item.actual_sale_price is not None else "",
+            item.net_profit, item.realized_net_profit if item.realized_net_profit is not None else "",
+            item.created_at.strftime("%Y-%m-%d"), item.sold_at.strftime("%Y-%m-%d") if item.sold_at else "",
+        ]
+        if include_owner:
+            row.insert(1, _csv_cell(item.owner.username))
+        writer.writerow(row)
+    return response
+
+
+@login_required(login_url="/login/")
+def export_my_listings_csv(request):
+    qs = GeneratedListing.objects.filter(owner=request.user).order_by("-created_at")
+    return _listings_csv_response(qs, "moje-nabidky.csv")
+
+
+@staff_member_required(login_url="/login/")
+def export_all_listings_csv(request):
+    qs = GeneratedListing.objects.select_related("owner").order_by("-created_at")
+    return _listings_csv_response(qs, "vsechny-nabidky.csv", include_owner=True)
